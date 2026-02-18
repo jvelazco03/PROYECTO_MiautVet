@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MiauVet</string>
+
+    <!-- Menu -->
+    <string name="btn_veterinarios">Veterinarios</string>
+    <string name="btn_salir">Salir</string>
+
+    <!-- General -->
+    <string name="btn_volver">Volver</string>
+    <string name="hint_nombres">Nombres</string>
+    <string name="hint_apellidos">Apellidos</string>
+
+    <!-- Veterinarios -->
+    <string name="title_veterinarios">Gestión de Veterinarios</string>
+    <string name="btn_nuevo_veterinario">Nuevo Veterinario</string>
+
+    <!-- Pacientes -->
+    <string name="title_pacientes">Gestión de Pacientes</string>
+    <string name="btn_nuevo_paciente">Nuevo Paciente</string>
+
+    <!-- Consultas -->
+    <string name="title_consultas">Historial de Consultas</string>
+    <string name="btn_nueva_consulta">Registrar Consulta</string>
+    <!-- TODO: Remove or change this placeholder text -->
+    <string name="hello_blank_fragment">Hello blank fragment</string>
+
+
+</resources>

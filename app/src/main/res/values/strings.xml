@@ -5,6 +5,7 @@
     <!-- Menu -->
     <string name="btn_veterinarios">Veterinarios</string>
     <string name="btn_salir">Salir</string>
+    <string name="btn_cerrar_sesion">Cerrar sesión</string>
 
     <!-- General -->
     <string name="btn_volver">Volver</string>
@@ -22,8 +23,6 @@
     <!-- Consultas -->
     <string name="title_consultas">Historial de Consultas</string>
     <string name="btn_nueva_consulta">Registrar Consulta</string>
-    <!-- TODO: Remove or change this placeholder text -->
-    <string name="hello_blank_fragment">Hello blank fragment</string>
-
+    <string name="hint_demo_credentials">Modo local demo: usuario admin / clave admin1234</string>
 
 </resources>

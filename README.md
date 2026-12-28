@@ -19,32 +19,31 @@
 
 *   **Lenguaje:** Kotlin 2.2.10
 *   **Android Gradle Plugin (AGP):** 8.13.1
-*   **Arquitectura:** Patrón DAO (Data Access Object) para la capa de datos.
-*   **UI Framework:** View Binding y Material Components.
-*   **Base de Datos:** SQLiteHelper.
+*   **Arquitectura:** MVVM + Repository (`domain` / `data` / `database` / `ui`) listo para API REST multi-tenant.
+*   **Red y Autenticación:** Retrofit 2.11 + OkHttp `AuthInterceptor` (`Authorization: Bearer`, `X-Tenant-Id`, `Idempotency-Key`, limpieza de sesión en `401`).
+*   **UI Framework:** View Binding, Navigation Component y Material Components.
+*   **Base de Datos:** SQLiteOpenHelper (v3 con migración incremental sin `DROP TABLE`, claves foráneas habilitadas, `tenant_id` y tabla `tb_usuario` con hash PBKDF2).
 
 ---
 
-## 📥 Instalación y Configuración
+## 🔐 Modo Local Demo y Conexión a Backend
 
-1.  **Clonar el repositorio:**
-    ```bash
-    git clone https://github.com/TU_USUARIO/MiauVet-App.git
-    ```
-2.  **Abrir en Android Studio:**
-    *   Selecciona "Open" y busca la carpeta del proyecto.
-3.  **Sincronizar Gradle:**
-    *   Espera a que Android Studio descargue las dependencias y sincronice el proyecto.
-4.  **Ejecutar:**
-    *   Conecta un dispositivo físico o usa un emulador con API 24 o superior.
+*   Por defecto la app corre en modo local (`USE_REMOTE_API = false` en `app/build.gradle.kts`).
+*   **Credenciales demo locales:** usuario `admin` / contraseña `admin1234`.
+*   Para conectar al futuro backend SaaS V4, cambia en `app/build.gradle.kts`:
+    *   `API_BASE_URL`: URL base de la API (terminada en `/`).
+    *   `USE_REMOTE_API`: `true`.
 
 ---
 
 ## 📁 Estructura del Proyecto (Paquetes)
 
-*   `com.miauvet.app`: Actividades principales y lógica de la interfaz.
-*   `com.miauvet.app.database`: Clases DAO y Helper para la gestión de la base de datos.
-*   `com.miauvet.app.adapters`: Adaptadores para el manejo de listas dinámicas (RecyclerView).
+*   `com.miauvet.app`: `MiauVetApplication`, `AppContainer`, `MainActivity` y Fragments.
+*   `com.miauvet.app.domain`: Modelos puros, validadores (`FieldValidators`) y hashing (`PasswordHasher`).
+*   `com.miauvet.app.database`: `Helper` (singleton v3) y DAOs con `tenant_id`.
+*   `com.miauvet.app.data`: `SessionStore`, Retrofit/OkHttp (`remote`) y repositorios (`repository`).
+*   `com.miauvet.app.ui.viewmodel`: ViewModels con `StateFlow`.
+*   `com.miauvet.app.adapters`: Adaptadores de `RecyclerView`.
 
 ---
 

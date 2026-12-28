@@ -7,23 +7,31 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.miauvet.app.adapters.Veterinario
 import com.miauvet.app.adapters.VeterinarioAdapter
-import com.miauvet.app.database.VeterinarioDao
-import com.miauvet.app.databinding.FragmentVeterinariosBinding // Asegúrate que el XML se llame fragment_veterinarios.xml
+import com.miauvet.app.databinding.FragmentVeterinariosBinding
+import com.miauvet.app.domain.model.Veterinario
+import com.miauvet.app.ui.viewmodel.VeterinariosViewModel
+import kotlinx.coroutines.launch
 
 class VeterinariosFragment : Fragment() {
 
     private var _binding: FragmentVeterinariosBinding? = null
     private val binding get() = _binding!!
 
-    private lateinit var dao: VeterinarioDao
+    private val viewModel: VeterinariosViewModel by viewModels {
+        AppViewModelFactory((requireActivity().application as MiauVetApplication).container)
+    }
     private lateinit var gestorLista: VeterinarioAdapter
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
+        inflater: LayoutInflater,
+        container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
         _binding = FragmentVeterinariosBinding.inflate(inflater, container, false)
@@ -32,16 +40,13 @@ class VeterinariosFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        dao = VeterinarioDao(requireContext())
-
         configurarRecyclerView()
         configurarClicks()
-        rellenarLista()
+        observarEstado()
     }
 
     private fun configurarRecyclerView() {
-        gestorLista = VeterinarioAdapter(ArrayList<Veterinario>()) { doctor ->
+        gestorLista = VeterinarioAdapter(emptyList()) { doctor ->
             mostrarOpcionesDoctor(doctor)
         }
         binding.rvVeterinarios.layoutManager = LinearLayoutManager(requireContext())
@@ -49,81 +54,63 @@ class VeterinariosFragment : Fragment() {
     }
 
     private fun configurarClicks() {
-        // Ir a Registrar
         binding.btnNuevoVeterinario.setOnClickListener {
             findNavController().navigate(R.id.action_veterinariosFragment_to_registrarVeterinarioFragment)
         }
-
-        // Volver al Menú
         binding.btnVolverMenu.setOnClickListener {
             findNavController().popBackStack()
         }
     }
 
-    private fun rellenarLista() {
-        val datos = dao.listarVeterinarios()
-        val listaDeDoctores = ArrayList<Veterinario>()
-
-        if (datos.moveToFirst()) {
-            do {
-                val id = datos.getInt(datos.getColumnIndexOrThrow("id_veterinario"))
-                val nom = datos.getString(datos.getColumnIndexOrThrow("nombres"))
-                val ape = datos.getString(datos.getColumnIndexOrThrow("apellidos"))
-                val esp = datos.getString(datos.getColumnIndexOrThrow("especialidad"))
-                val est = datos.getString(datos.getColumnIndexOrThrow("estado"))
-                val fec = datos.getString(datos.getColumnIndexOrThrow("fecha_ingreso"))
-
-                val v = Veterinario(id, nom, ape, esp, est, fec)
-                listaDeDoctores.add(v)
-            } while (datos.moveToNext())
+    private fun observarEstado() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
+                    gestorLista.actualizarLista(state.items)
+                    state.errorMessage?.let {
+                        Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        viewModel.consumirEventos()
+                    }
+                    state.successMessage?.let {
+                        Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        viewModel.consumirEventos()
+                    }
+                }
+            }
         }
-        datos.close()
-
-        gestorLista.actualizarLista(listaDeDoctores)
     }
 
     private fun mostrarOpcionesDoctor(doctor: Veterinario) {
         val listaOpciones = arrayOf("Editar", "Eliminar")
-        val builder = AlertDialog.Builder(requireContext())
-        builder.setTitle("Gestionar a " + doctor.nombres)
-        builder.setItems(listaOpciones) { _, position ->
-            if (position == 0) {
-                irAEditarDoctor(doctor)
-            } else if (position == 1) {
-                confirmarBorrado(doctor)
+        AlertDialog.Builder(requireContext())
+            .setTitle("Gestionar a ${doctor.nombres}")
+            .setItems(listaOpciones) { _, position ->
+                when (position) {
+                    0 -> irAEditarDoctor(doctor)
+                    1 -> confirmarBorrado(doctor)
+                }
             }
-        }
-        builder.setNegativeButton("Cancelar", null)
-        builder.show()
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun irAEditarDoctor(doctor: Veterinario) {
-        // Pasamos el ID con un Bundle
-        val bundle = Bundle()
-        bundle.putInt("id_veterinario", doctor.id)
-
-        // Navegamos al fragment de edición (pasando el argumento)
+        val bundle = Bundle().apply { putInt("id_veterinario", doctor.id) }
         findNavController().navigate(R.id.action_veterinariosFragment_to_editarVeterinarioFragment, bundle)
     }
 
     private fun confirmarBorrado(doctor: Veterinario) {
-        val alerta = AlertDialog.Builder(requireContext())
-        alerta.setTitle("Advertencia")
-        alerta.setMessage("¿De verdad quieres quitar de la lista a " + doctor.nombres + "?")
-        alerta.setPositiveButton("Sí, borrar") { _, _ ->
-            val exito = dao.eliminarVeterinario(doctor.id)
-            if (exito) {
-                Toast.makeText(requireContext(), "Veterinario eliminado", Toast.LENGTH_SHORT).show()
-                rellenarLista()
-            }
-        }
-        alerta.setNegativeButton("No", null)
-        alerta.show()
+        AlertDialog.Builder(requireContext())
+            .setTitle("Advertencia")
+            .setMessage("¿De verdad quieres quitar de la lista a ${doctor.nombres}?")
+            .setPositiveButton("Sí, borrar") { _, _ -> viewModel.eliminar(doctor.id) }
+            .setNegativeButton("No", null)
+            .show()
     }
 
     override fun onResume() {
         super.onResume()
-        rellenarLista()
+        viewModel.cargarVeterinarios()
     }
 
     override fun onDestroyView() {

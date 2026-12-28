@@ -6,78 +6,90 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import com.miauvet.app.database.ClienteDao
 import com.miauvet.app.databinding.FragmentEditarClienteBinding
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.miauvet.app.ui.viewmodel.ClientesViewModel
+import kotlinx.coroutines.launch
 
 class EditarClienteFragment : Fragment() {
 
     private var _binding: FragmentEditarClienteBinding? = null
     private val binding get() = _binding!!
-    private lateinit var dao: ClienteDao
+
+    private val viewModel: ClientesViewModel by viewModels {
+        AppViewModelFactory((requireActivity().application as MiauVetApplication).container)
+    }
     private var idCliente = -1
     private var fechaOriginal = ""
+    private var formularioInicializado = false
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
         _binding = FragmentEditarClienteBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        dao = ClienteDao(requireContext())
         idCliente = arguments?.getInt("id_cliente") ?: -1
-
         if (idCliente == -1) {
             findNavController().popBackStack()
             return
         }
 
-        cargarDatosCliente()
         binding.btnGuardar.setOnClickListener { aplicarCambios() }
         binding.btnCancelar.setOnClickListener { findNavController().popBackStack() }
-    }
-
-    private fun cargarDatosCliente() {
-        val cursor = dao.listarClientes()
-        if (cursor.moveToFirst()) {
-            do {
-                if (cursor.getInt(cursor.getColumnIndexOrThrow("id_cliente")) == idCliente) {
-                    binding.etNombres.setText(cursor.getString(cursor.getColumnIndexOrThrow("nombres")))
-                    binding.etApellidos.setText(cursor.getString(cursor.getColumnIndexOrThrow("apellidos")))
-                    binding.etDni.setText(cursor.getString(cursor.getColumnIndexOrThrow("dni")))
-                    binding.etTelefono.setText(cursor.getString(cursor.getColumnIndexOrThrow("telefono")))
-                    binding.etDireccion.setText(cursor.getString(cursor.getColumnIndexOrThrow("direccion")))
-                    fechaOriginal = cursor.getString(cursor.getColumnIndexOrThrow("fecha_registro"))
-                    break
-                }
-            } while (cursor.moveToNext())
-        }
-        cursor.close()
+        observarEstado()
+        viewModel.cargarCliente(idCliente)
     }
 
     private fun aplicarCambios() {
-        val nom = binding.etNombres.text.toString().trim()
-        val ape = binding.etApellidos.text.toString().trim()
-        val dni = binding.etDni.text.toString().trim()
-        val tel = binding.etTelefono.text.toString().trim()
-        val dir = binding.etDireccion.text.toString().trim()
+        viewModel.actualizar(
+            id = idCliente,
+            nombres = binding.etNombres.text?.toString().orEmpty(),
+            apellidos = binding.etApellidos.text?.toString().orEmpty(),
+            dni = binding.etDni.text?.toString().orEmpty(),
+            telefono = binding.etTelefono.text?.toString().orEmpty(),
+            direccion = binding.etDireccion.text?.toString().orEmpty(),
+            fechaOriginal = fechaOriginal
+        )
+    }
 
-        if (nom.isEmpty() || ape.isEmpty() || dni.isEmpty() || tel.isEmpty() || dir.isEmpty()) {
-            Toast.makeText(requireContext(), "No puedes dejar datos en blanco", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        if (fechaOriginal.isEmpty()) {
-            fechaOriginal = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        }
-
-        if (dao.actualizarCliente(idCliente, nom, ape, dni, tel, dir, fechaOriginal)) {
-            Toast.makeText(requireContext(), "Datos actualizados", Toast.LENGTH_SHORT).show()
-            findNavController().popBackStack()
+    private fun observarEstado() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
+                    binding.btnGuardar.isEnabled = !state.isLoading
+                    val cliente = state.selectedCliente
+                    if (cliente != null && !formularioInicializado) {
+                        binding.etNombres.setText(cliente.nombres)
+                        binding.etApellidos.setText(cliente.apellidos)
+                        binding.etDni.setText(cliente.dni)
+                        binding.etTelefono.setText(cliente.telefono)
+                        binding.etDireccion.setText(cliente.direccion)
+                        fechaOriginal = cliente.fechaRegistro
+                        formularioInicializado = true
+                    }
+                    state.errorMessage?.let {
+                        Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        viewModel.consumirEventos()
+                    }
+                    if (state.savedSuccessfully) {
+                        state.successMessage?.let {
+                            Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        }
+                        viewModel.consumirEventos()
+                        findNavController().popBackStack()
+                    }
+                }
+            }
         }
     }
 

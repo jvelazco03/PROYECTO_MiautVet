@@ -5,8 +5,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.miauvet.app.databinding.FragmentMenuPrincipalBinding
+import kotlinx.coroutines.launch
 
 class MenuPrincipalFragment : Fragment() {
 
@@ -14,7 +16,8 @@ class MenuPrincipalFragment : Fragment() {
     private val binding get() = _binding!!
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
+        inflater: LayoutInflater,
+        container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
         _binding = FragmentMenuPrincipalBinding.inflate(inflater, container, false)
@@ -27,29 +30,28 @@ class MenuPrincipalFragment : Fragment() {
     }
 
     private fun configurarBotones() {
-        // 1. Botón Veterinarios
         binding.cardVeterinarios.setOnClickListener {
             findNavController().navigate(R.id.action_menuPrincipalFragment_to_veterinariosFragment)
         }
-
-        // 2. Botón Dueños (Clientes)
         binding.cardClientes.setOnClickListener {
             findNavController().navigate(R.id.action_menuPrincipalFragment_to_clientesFragment)
         }
-
-        // 3. Botón Pacientes (Gatitos)
         binding.cardPacientes.setOnClickListener {
             findNavController().navigate(R.id.action_menuPrincipalFragment_to_pacientesFragment)
         }
-
-        // 4. Botón Consultas
         binding.cardConsultas.setOnClickListener {
             findNavController().navigate(R.id.action_menuPrincipalFragment_to_consultasFragment)
         }
-
-        // 5. Botón Salir
+        binding.btnSalir.text = getString(R.string.btn_cerrar_sesion)
         binding.btnSalir.setOnClickListener {
-            requireActivity().finish()
+            binding.btnSalir.isEnabled = false
+            val authRepository = (requireActivity().application as MiauVetApplication).container.authRepository
+            viewLifecycleOwner.lifecycleScope.launch {
+                authRepository.logout()
+                if (isAdded) {
+                    findNavController().navigate(R.id.action_menuPrincipalFragment_to_loginFragment)
+                }
+            }
         }
     }
 

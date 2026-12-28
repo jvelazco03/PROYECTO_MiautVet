@@ -6,53 +6,68 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import com.miauvet.app.database.ClienteDao
 import com.miauvet.app.databinding.FragmentRegistrarClienteBinding
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.miauvet.app.ui.viewmodel.ClientesViewModel
+import kotlinx.coroutines.launch
 
 class RegistrarClienteFragment : Fragment() {
 
     private var _binding: FragmentRegistrarClienteBinding? = null
     private val binding get() = _binding!!
-    private lateinit var dao: ClienteDao
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    private val viewModel: ClientesViewModel by viewModels {
+        AppViewModelFactory((requireActivity().application as MiauVetApplication).container)
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
         _binding = FragmentRegistrarClienteBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        dao = ClienteDao(requireContext())
-
         binding.btnGuardar.setOnClickListener { realizarRegistro() }
         binding.btnCancelar.setOnClickListener { findNavController().popBackStack() }
+        observarEstado()
     }
 
     private fun realizarRegistro() {
-        val nombres = binding.etNombres.text.toString().trim()
-        val apellidos = binding.etApellidos.text.toString().trim()
-        val dni = binding.etDni.text.toString().trim()
-        val telefono = binding.etTelefono.text.toString().trim()
-        val direccion = binding.etDireccion.text.toString().trim()
+        viewModel.registrar(
+            nombres = binding.etNombres.text?.toString().orEmpty(),
+            apellidos = binding.etApellidos.text?.toString().orEmpty(),
+            dni = binding.etDni.text?.toString().orEmpty(),
+            telefono = binding.etTelefono.text?.toString().orEmpty(),
+            direccion = binding.etDireccion.text?.toString().orEmpty()
+        )
+    }
 
-        if (nombres.isEmpty() || apellidos.isEmpty() || dni.isEmpty() || telefono.isEmpty() || direccion.isEmpty()) {
-            Toast.makeText(requireContext(), "Por favor, llena todos los campos", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        // Fecha actual automática
-        val fechaRegistro = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val exito = dao.insertarCliente(nombres, apellidos, dni, telefono, direccion, fechaRegistro)
-
-        if (exito) {
-            Toast.makeText(requireContext(), "¡Dueño registrado exitosamente!", Toast.LENGTH_SHORT).show()
-            findNavController().popBackStack()
-        } else {
-            Toast.makeText(requireContext(), "Error al guardar", Toast.LENGTH_SHORT).show()
+    private fun observarEstado() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
+                    binding.btnGuardar.isEnabled = !state.isLoading
+                    state.errorMessage?.let {
+                        Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        viewModel.consumirEventos()
+                    }
+                    if (state.savedSuccessfully) {
+                        state.successMessage?.let {
+                            Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        }
+                        viewModel.consumirEventos()
+                        findNavController().popBackStack()
+                    }
+                }
+            }
         }
     }
 

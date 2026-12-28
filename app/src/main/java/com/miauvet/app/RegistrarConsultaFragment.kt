@@ -7,111 +7,106 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
-import com.miauvet.app.database.ConsultaDao
-import com.miauvet.app.database.PacienteDao
-import com.miauvet.app.database.VeterinarioDao
 import com.miauvet.app.databinding.FragmentRegistrarConsultaBinding
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.miauvet.app.ui.viewmodel.ConsultasViewModel
+import kotlinx.coroutines.launch
 
 class RegistrarConsultaFragment : Fragment() {
 
     private var _binding: FragmentRegistrarConsultaBinding? = null
     private val binding get() = _binding!!
-    private lateinit var dao: ConsultaDao
 
-    private var mapaPacientes = HashMap<Int, String>()
-    private var mapaVeterinarios = HashMap<Int, String>()
+    private val viewModel: ConsultasViewModel by viewModels {
+        AppViewModelFactory((requireActivity().application as MiauVetApplication).container)
+    }
+    private var opcionesPacientes: List<Pair<Int, String>> = emptyList()
+    private var opcionesVeterinarios: List<Pair<Int, String>> = emptyList()
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
         _binding = FragmentRegistrarConsultaBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        dao = ConsultaDao(requireContext())
-
-        cargarSpacientes()
-        cargarSveterinarios()
-        prepararBotones()
-    }
-
-    private fun cargarSpacientes() {
-        val pDao = PacienteDao(requireContext())
-        val cursor = pDao.listarPacientes()
-        val nombres = ArrayList<String>()
-
-        if (cursor.moveToFirst()) {
-            do {
-                val id = cursor.getInt(cursor.getColumnIndexOrThrow("id_paciente"))
-                val nom = cursor.getString(cursor.getColumnIndexOrThrow("nombre"))
-                nombres.add(nom)
-                mapaPacientes[id] = nom
-            } while (cursor.moveToNext())
-        }
-        cursor.close()
-
-        val adapt = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, nombres)
-        adapt.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        binding.spPaciente.adapter = adapt
-    }
-
-    private fun cargarSveterinarios() {
-        val vDao = VeterinarioDao(requireContext())
-        val datos = vDao.listarVeterinarios()
-        val nombres = ArrayList<String>()
-
-        if (datos.moveToFirst()) {
-            do {
-                val id = datos.getInt(datos.getColumnIndexOrThrow("id_veterinario"))
-                val nom = datos.getString(datos.getColumnIndexOrThrow("nombres"))
-                nombres.add(nom)
-                mapaVeterinarios[id] = nom
-            } while (datos.moveToNext())
-        }
-        datos.close()
-
-        val adapt = ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, nombres)
-        adapt.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        binding.spVeterinario.adapter = adapt
-    }
-
-    private fun prepararBotones() {
         binding.btnGuardar.setOnClickListener { guardarNuevaConsulta() }
         binding.btnCancelar.setOnClickListener { findNavController().popBackStack() }
+        observarEstado()
+        viewModel.cargarOpcionesFormulario()
+    }
+
+    private fun observarEstado() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
+                    binding.btnGuardar.isEnabled = !state.isLoading
+                    if (state.opcionesPacientes != opcionesPacientes) {
+                        opcionesPacientes = state.opcionesPacientes
+                        val etiquetas = if (opcionesPacientes.isEmpty()) {
+                            listOf("Sin pacientes registrados")
+                        } else {
+                            opcionesPacientes.map { it.second }
+                        }
+                        val adapter = ArrayAdapter(
+                            requireContext(),
+                            android.R.layout.simple_spinner_item,
+                            etiquetas
+                        )
+                        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                        binding.spPaciente.adapter = adapter
+                    }
+                    if (state.opcionesVeterinarios != opcionesVeterinarios) {
+                        opcionesVeterinarios = state.opcionesVeterinarios
+                        val etiquetas = if (opcionesVeterinarios.isEmpty()) {
+                            listOf("Sin veterinarios registrados")
+                        } else {
+                            opcionesVeterinarios.map { it.second }
+                        }
+                        val adapter = ArrayAdapter(
+                            requireContext(),
+                            android.R.layout.simple_spinner_item,
+                            etiquetas
+                        )
+                        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                        binding.spVeterinario.adapter = adapter
+                    }
+                    state.errorMessage?.let {
+                        Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        viewModel.consumirEventos()
+                    }
+                    if (state.savedSuccessfully) {
+                        state.successMessage?.let {
+                            Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show()
+                        }
+                        viewModel.consumirEventos()
+                        findNavController().popBackStack()
+                    }
+                }
+            }
+        }
     }
 
     private fun guardarNuevaConsulta() {
-        val motivo = binding.etMotivo.text.toString().trim()
-        val diagnostico = binding.etDiagnostico.text.toString().trim()
-        val precio = binding.etPrecio.text.toString().trim()
-
-        if (motivo.isEmpty() || diagnostico.isEmpty() || precio.isEmpty()) {
-            Toast.makeText(requireContext(), "Completa todos los campos", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        var idPaciente = -1
-        val nomPacienteElegido = binding.spPaciente.selectedItem?.toString() ?: ""
-        for (item in mapaPacientes) { if (item.value == nomPacienteElegido) idPaciente = item.key }
-
-        var idVeterinario = -1
-        val nomVetElegido = binding.spVeterinario.selectedItem?.toString() ?: ""
-        for (item in mapaVeterinarios) { if (item.value == nomVetElegido) idVeterinario = item.key }
-
-        if (idPaciente == -1 || idVeterinario == -1) {
-            Toast.makeText(requireContext(), "Selecciona paciente y veterinario", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val fechaHoy = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        if (dao.insertarConsulta(idPaciente, idVeterinario, motivo, diagnostico, precio, fechaHoy)) {
-            Toast.makeText(requireContext(), "¡Consulta registrada!", Toast.LENGTH_SHORT).show()
-            findNavController().popBackStack()
-        }
+        val posPac = binding.spPaciente.selectedItemPosition
+        val posVet = binding.spVeterinario.selectedItemPosition
+        val idPaciente = if (posPac in opcionesPacientes.indices) opcionesPacientes[posPac].first else -1
+        val idVeterinario = if (posVet in opcionesVeterinarios.indices) opcionesVeterinarios[posVet].first else -1
+        viewModel.registrar(
+            idPaciente = idPaciente,
+            idVeterinario = idVeterinario,
+            motivo = binding.etMotivo.text?.toString().orEmpty(),
+            diagnostico = binding.etDiagnostico.text?.toString().orEmpty(),
+            precioRaw = binding.etPrecio.text?.toString().orEmpty()
+        )
     }
 
     override fun onDestroyView() {
